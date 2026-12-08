@@ -54,15 +54,20 @@ class MathTest(unittest.TestCase):
 
 
 class BaselineTest(unittest.TestCase):
-    def test_実測2日分で平常値が中央値と一致(self):
+    def test_実測2日分で平常値が日別中央値の中央値と一致(self):
         store = store_with_history()
         up = store.typical_for("3310920", "up", 4, 13)
         self.assertIsNotNone(up)
         self.assertEqual(up["samples"], 24)
         self.assertEqual(up["days"], 2)
-        self.assertEqual(up["typical"], 80.5)
+        # 日別中央値 (手計算): 11-19 は (83+87)/2 = 85、11-26 は
+        # (75+80)/2 = 77.5。平常値 = その中央値 (85+77.5)/2
+        # = 81.25 (v0.1.1 の日別集約。DESIGN.md §4)
+        self.assertEqual(up["typical"], 81.25)
         down = store.typical_for("3310920", "down", 4, 13)
-        self.assertEqual(down["typical"], 84.5)
+        # 下りの日別中央値 (手計算): 11-19 は 83、11-26 は 86.5
+        # → 平常値 (83+86.5)/2 = 84.75
+        self.assertEqual(down["typical"], 84.75)
         self.assertIsNone(store.typical_for("3310920", "up", 3, 13))
         self.assertIsNone(store.typical_for("3310920", "up", 4, 14))
 
@@ -89,6 +94,7 @@ class BaselineTest(unittest.TestCase):
         up = store.typical_for("3810080", "up", 4, 13)
         self.assertEqual(up["typical"], 0)
         down = store.typical_for("3810080", "down", 4, 13)
+        # 下りの日別中央値は両日とも 110 (手計算) → 平常値も 110
         self.assertEqual(down["typical"], 110)
         today = observations("measure-5m-img-point3810080-20261203-1300-1330.json", "cctv")
         self.assertEqual(feed_all(store, today), 0)
@@ -109,8 +115,10 @@ class ScenarioTest(unittest.TestCase):
         self.assertEqual(up.kind, "traffic-anomaly")
         self.assertEqual(up.key, "traffic-anomaly:3310920:up:202612031325")
         self.assertEqual(up.observed_volume, 30)
-        self.assertEqual(up.typical_volume, 80)
-        self.assertEqual(up.ratio, 0.375)
+        # 日別中央値 [85, 77.5] に当日途中経過 (22) が加わった
+        # 3日分の中央値 = 77.5 (v0.1.1 の日別集約。DESIGN.md §4)
+        self.assertEqual(up.typical_volume, 77.5)
+        self.assertEqual(up.ratio, 0.387)
         self.assertEqual(up.baseline_samples, 25)
         self.assertEqual(up.baseline_days, 3)
         self.assertEqual(up.streak_slots, 2)
@@ -119,16 +127,19 @@ class ScenarioTest(unittest.TestCase):
         self.assertIsNone(up.municipality)
         down = next(d for d in fired if d.direction == "down")
         self.assertEqual(down.observed_volume, 27)
-        self.assertEqual(down.typical_volume, 84)
-        self.assertEqual(down.ratio, 0.321)
+        # 下りも同様に [83, 86.5, 23] の中央値 = 83
+        self.assertEqual(down.typical_volume, 83)
+        self.assertEqual(down.ratio, 0.325)
         third = store.observe(self._at(night, 202612030315, 202612031335))
         self.assertEqual(len(third), 1)
         self.assertEqual(third[0].direction, "up")
         self.assertEqual(third[0].key, "traffic-anomaly:3310920:up:202612031325")
         self.assertEqual(third[0].streak_slots, 3)
         self.assertEqual(third[0].observed_volume, 16)
-        self.assertEqual(third[0].typical_volume, 80)
-        self.assertEqual(third[0].ratio, 0.2)
+        # 当日途中経過が [22, 30] の中央値 26 に育っても、日別
+        # 中央値 [85, 77.5, 26] の中央値は 77.5 のまま
+        self.assertEqual(third[0].typical_volume, 77.5)
+        self.assertEqual(third[0].ratio, 0.206)
 
     def test_回復で継続が切れる(self):
         store = store_with_history()
@@ -169,6 +180,17 @@ class ScenarioTest(unittest.TestCase):
         restored.observe(self._at(night, 202612030325, 202612031325))
         fired = restored.observe(self._at(night, 202612030330, 202612031330))
         self.assertEqual(len(fired), 2)
+
+    def test_状態形式はversion2でv1は受け付けない(self):
+        store = store_with_history()
+        state = store.to_json()
+        # 形式 version 2 (日別集約)。version 1 (標本そのまま)
+        # はハブ未配備のため互換を持たない (Node 版と同一)
+        self.assertEqual(state["version"], 2)
+        self.assertIn("pending", state)
+        self.assertNotIn("maxSamplesPerBucket", state["options"])
+        with self.assertRaises(ValueError):
+            TrafficBaselineStore.from_json({"version": 1})
 
     def test_観測点マスタが下書きへ載る(self):
         store = store_with_history()

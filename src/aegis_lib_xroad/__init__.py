@@ -20,6 +20,7 @@ from .convert import (
     prev_time_code,
     time_code_parts,
     time_code_to_iso,
+    weekday_of_day_num,
     weekday_of_time_code,
 )
 from .source import XroadFetchResult, XroadSource
@@ -53,7 +54,8 @@ __all__ = [
     "round_ratio",
     "time_code_parts",
     "time_code_to_iso",
+    "weekday_of_day_num",
     "weekday_of_time_code",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
