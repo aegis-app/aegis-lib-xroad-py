@@ -129,6 +129,11 @@ def weekday_of_time_code(time_code: int) -> int:
     return (date(y, mo, d).weekday() + 1) % 7
 
 
+def weekday_of_day_num(day: int) -> int:
+    """暦日 (YYYYMMDD の数値) の曜日 (0=日曜〜6=土曜)。"""
+    return (date(day // 10000, (day // 100) % 100, day % 100).weekday() + 1) % 7
+
+
 def day_key_of_time_code(time_code: int) -> str:
     y, mo, d, _, _ = time_code_parts(time_code)
     return f"{y:04d}-{mo:02d}-{d:02d}"
