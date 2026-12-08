@@ -13,7 +13,7 @@
 Node 版 `aegis-lib-xroad` の Python 移植で、標準ライブラリ
 のみで実装している。公開 API は Node 版と揃え、同一
 フィクスチャに対する出力の一致を契約テストで固定している
-(二言語方針は `../SPLIT-PLAN.md` §7)。
+(二言語方針は `https://github.com/aegis-app/aegis-lib-core/blob/main/SPLIT-PLAN.md` §7)。
 
 ## 使い方
 
